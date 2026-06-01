@@ -1,7 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 body {
-  background: #000;
+  background: #0d0a1a;
   color: #fff;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -10,14 +10,17 @@ body {
 input {
   font-family: inherit;
   color: #fff;
-  caret-color: #fff;
+  caret-color: #f5c518;
 }
 
-input::placeholder { color: rgba(255,255,255,0.25); }
-input:focus { outline: none; border-color: rgba(255,255,255,0.5) !important; }
+input::placeholder { color: rgba(255,255,255,0.22); }
+input:focus {
+  outline: none;
+  border-color: rgba(155,93,229,0.6) !important;
+}
 
 button { font-family: inherit; }
 
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: rgba(155,93,229,0.3); border-radius: 4px; }
