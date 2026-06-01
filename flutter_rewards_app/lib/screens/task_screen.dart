@@ -13,7 +13,7 @@ class TaskScreen extends StatefulWidget {
 
 class _TaskScreenState extends State<TaskScreen> {
   final _authService = AuthService();
-  final _db = DatabaseService.instance;
+  final _db          = DatabaseService.instance;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +29,7 @@ class _TaskScreenState extends State<TaskScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildHeader(uid),
-                Expanded(child: _buildTaskList()),
+                Expanded(child: _buildBody(uid)),
               ],
             ),
           ),
@@ -38,19 +38,13 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
+  // ── Background glow orbs ─────────────────────────────────────────────────
+
   Widget _buildBackground() {
     return Stack(
       children: [
-        Positioned(
-          top: -80,
-          right: -60,
-          child: _glowOrb(size: 280, opacity: 0.10),
-        ),
-        Positioned(
-          bottom: -60,
-          left: -40,
-          child: _glowOrb(size: 240, opacity: 0.07),
-        ),
+        Positioned(top: -80, right: -60, child: _glowOrb(size: 280, opacity: 0.10)),
+        Positioned(bottom: -60, left: -40, child: _glowOrb(size: 240, opacity: 0.07)),
       ],
     );
   }
@@ -62,14 +56,13 @@ class _TaskScreenState extends State<TaskScreen> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          colors: [
-            Colors.white.withOpacity(opacity),
-            Colors.transparent,
-          ],
+          colors: [Colors.white.withOpacity(opacity), Colors.transparent],
         ),
       ),
     );
   }
+
+  // ── Header ───────────────────────────────────────────────────────────────
 
   Widget _buildHeader(String uid) {
     return Padding(
@@ -95,17 +88,21 @@ class _TaskScreenState extends State<TaskScreen> {
               ],
             ),
           ),
+          _buildFlaggedBadge(uid),
           _buildSignOutButton(),
         ],
       ),
     );
   }
 
+  /// Live points counter from the user's Firestore document.
   Widget _buildPointsBadge(String uid) {
     return StreamBuilder<UserModel?>(
       stream: _db.streamUserDocument(uid),
       builder: (context, snapshot) {
-        final points = snapshot.data?.points ?? 0;
+        final points    = snapshot.data?.points ?? 0;
+        final isFlagged = snapshot.data?.isFlagged ?? false;
+
         return ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: BackdropFilter(
@@ -113,20 +110,65 @@ class _TaskScreenState extends State<TaskScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.08),
+                color: (isFlagged ? Colors.red : Colors.white).withOpacity(0.08),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withOpacity(0.12)),
+                border: Border.all(
+                  color: (isFlagged ? Colors.red : Colors.white).withOpacity(0.15),
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.stars_rounded, color: Colors.white70, size: 16),
+                  Icon(
+                    Icons.stars_rounded,
+                    color: isFlagged ? Colors.redAccent : Colors.white70,
+                    size: 16,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     '$points pts',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: isFlagged ? Colors.redAccent : Colors.white,
                       fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Shows a warning chip when the account has been flagged for review.
+  Widget _buildFlaggedBadge(String uid) {
+    return StreamBuilder<UserModel?>(
+      stream: _db.streamUserDocument(uid),
+      builder: (context, snapshot) {
+        if (snapshot.data?.isFlagged != true) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(right: 4, top: 2),
+          child: Tooltip(
+            message: 'Account flagged for review',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red.withOpacity(0.3)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.flag_rounded, color: Colors.redAccent, size: 14),
+                  SizedBox(width: 4),
+                  Text(
+                    'Flagged',
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -141,39 +183,53 @@ class _TaskScreenState extends State<TaskScreen> {
 
   Widget _buildSignOutButton() {
     return IconButton(
-      onPressed: () async => await _authService.signOut(),
+      onPressed: () async => _authService.signOut(),
       icon: Icon(Icons.logout_rounded, color: Colors.white.withOpacity(0.5)),
       tooltip: 'Sign Out',
     );
   }
 
-  Widget _buildTaskList() {
-    return StreamBuilder<List<TaskModel>>(
-      stream: _db.streamTasks(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          );
-        }
+  // ── Body: merge tasks + completed IDs into one widget ────────────────────
 
-        if (snapshot.hasError) {
-          return _buildErrorState();
-        }
+  /// Combines two real-time streams:
+  ///   1. The list of all active tasks from Firestore.
+  ///   2. The set of task IDs already completed by this user.
+  ///
+  /// This lets each task card know whether it should show as "Claimed" without
+  /// any extra round-trips.
+  Widget _buildBody(String uid) {
+    return StreamBuilder<Set<String>>(
+      stream: _db.streamCompletedTaskIds(uid),
+      builder: (context, completedSnap) {
+        final completedIds = completedSnap.data ?? {};
 
-        final tasks = snapshot.data ?? [];
+        return StreamBuilder<List<TaskModel>>(
+          stream: _db.streamTasks(),
+          builder: (context, taskSnap) {
+            if (taskSnap.connectionState == ConnectionState.waiting &&
+                completedSnap.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(color: Colors.white),
+              );
+            }
 
-        if (tasks.isEmpty) {
-          return _buildEmptyState();
-        }
+            if (taskSnap.hasError) {
+              return _buildErrorState();
+            }
 
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
-          itemCount: tasks.length,
-          itemBuilder: (context, index) => _TaskCard(
-            task: tasks[index],
-            onClaim: _onClaimTask,
-          ),
+            final tasks = taskSnap.data ?? [];
+            if (tasks.isEmpty) return _buildEmptyState();
+
+            return ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+              itemCount: tasks.length,
+              itemBuilder: (context, i) => _TaskCard(
+                task:      tasks[i],
+                isClaimed: completedIds.contains(tasks[i].id),
+                onClaim:   _onClaimTask,
+              ),
+            );
+          },
         );
       },
     );
@@ -184,24 +240,13 @@ class _TaskScreenState extends State<TaskScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.checklist_rounded,
-              size: 52, color: Colors.white.withOpacity(0.15)),
+          Icon(Icons.checklist_rounded, size: 52, color: Colors.white.withOpacity(0.15)),
           const SizedBox(height: 16),
-          Text(
-            'No tasks available',
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.4),
-              fontSize: 16,
-            ),
-          ),
+          Text('No tasks available',
+              style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 16)),
           const SizedBox(height: 6),
-          Text(
-            'Check back soon.',
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.2),
-              fontSize: 13,
-            ),
-          ),
+          Text('Check back soon.',
+              style: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 13)),
         ],
       ),
     );
@@ -217,63 +262,103 @@ class _TaskScreenState extends State<TaskScreen> {
     );
   }
 
-  Future<void> _onClaimTask(TaskModel task) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+  // ── Claim handler ────────────────────────────────────────────────────────
 
-    try {
-      await _db.addPoints(uid: uid, amount: task.points);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          content: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white.withOpacity(0.15)),
+  /// Calls the Cloud Function via [DatabaseService.claimTask] and shows
+  /// appropriate feedback for each result type.
+  Future<void> _onClaimTask(TaskModel task) async {
+    final result = await _db.claimTask(task.id);
+
+    if (!mounted) return;
+
+    switch (result) {
+      case ClaimSuccess(:final pointsEarned):
+        _showSnack('+$pointsEarned pts earned!', isError: false);
+
+      case ClaimAlreadyClaimed():
+        _showSnack('Already claimed — each task can only be completed once.', isError: true);
+
+      case ClaimFailure(:final message):
+        _showSnack(message, isError: true);
+    }
+  }
+
+  void _showSnack(String message, {required bool isError}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        content: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: (isError ? Colors.red : Colors.white).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: (isError ? Colors.red : Colors.white).withOpacity(0.18),
                 ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline,
-                        color: Colors.white70, size: 18),
-                    const SizedBox(width: 10),
-                    Text(
-                      '+${task.points} pts earned!',
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isError ? Icons.error_outline : Icons.check_circle_outline,
+                    color: isError ? Colors.redAccent : Colors.white70,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: isError ? Colors.redAccent : Colors.white,
+                        fontSize: 14,
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to claim task. Try again.')),
-      );
-    }
+      ),
+    );
   }
 }
 
-// ─── Task Card ───────────────────────────────────────────────────────────────
+// ─── Task Card ────────────────────────────────────────────────────────────────
 
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({required this.task, required this.onClaim});
+class _TaskCard extends StatefulWidget {
+  const _TaskCard({
+    required this.task,
+    required this.isClaimed,
+    required this.onClaim,
+  });
 
   final TaskModel task;
+  final bool isClaimed;
   final Future<void> Function(TaskModel) onClaim;
 
   @override
+  State<_TaskCard> createState() => _TaskCardState();
+}
+
+class _TaskCardState extends State<_TaskCard> {
+  bool _isLoading = false;
+
+  Future<void> _handleClaim() async {
+    if (_isLoading || widget.isClaimed) return;
+    setState(() => _isLoading = true);
+    await widget.onClaim(widget.task);
+    if (mounted) setState(() => _isLoading = false);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final claimed = widget.isClaimed;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: ClipRRect(
@@ -282,58 +367,87 @@ class _TaskCard extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withOpacity(claimed ? 0.03 : 0.05),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
+              border: Border.all(
+                color: Colors.white.withOpacity(claimed ? 0.06 : 0.10),
+              ),
             ),
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // ── Title row ──────────────────────────────────────────────
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        task.title,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        widget.task.title,
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(claimed ? 0.4 : 1.0),
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
+                          decoration: claimed ? TextDecoration.lineThrough : null,
+                          decorationColor: Colors.white38,
                         ),
                       ),
                     ),
-                    _PointsBadge(points: task.points),
+                    const SizedBox(width: 12),
+                    claimed
+                        ? _ClaimedBadge()
+                        : _PointsBadge(points: widget.task.points),
                   ],
                 ),
-                if (task.description.isNotEmpty) ...[
+
+                // ── Description ────────────────────────────────────────────
+                if (widget.task.description.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    task.description,
+                    widget.task.description,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.45),
+                      color: Colors.white.withOpacity(claimed ? 0.25 : 0.45),
                       fontSize: 13.5,
                       height: 1.5,
                     ),
                   ),
                 ],
+
                 const SizedBox(height: 16),
+
+                // ── Claim button ────────────────────────────────────────────
                 SizedBox(
                   width: double.infinity,
                   height: 42,
                   child: OutlinedButton(
-                    onPressed: () => onClaim(task),
+                    onPressed: (claimed || _isLoading) ? null : _handleClaim,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
-                      side: BorderSide(color: Colors.white.withOpacity(0.25)),
+                      disabledForegroundColor: Colors.white24,
+                      side: BorderSide(
+                        color: Colors.white.withOpacity(claimed ? 0.08 : 0.25),
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Claim Reward',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white54,
+                            ),
+                          )
+                        : Text(
+                            claimed ? 'Claimed' : 'Claim Reward',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white.withOpacity(claimed ? 0.3 : 1.0),
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -345,9 +459,10 @@ class _TaskCard extends StatelessWidget {
   }
 }
 
+// ─── Badges ───────────────────────────────────────────────────────────────────
+
 class _PointsBadge extends StatelessWidget {
   const _PointsBadge({required this.points});
-
   final int points;
 
   @override
@@ -367,6 +482,35 @@ class _PointsBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           letterSpacing: 0.3,
         ),
+      ),
+    );
+  }
+}
+
+class _ClaimedBadge extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, color: Colors.white30, size: 13),
+          SizedBox(width: 4),
+          Text(
+            'Done',
+            style: TextStyle(
+              color: Colors.white30,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       ),
     );
   }

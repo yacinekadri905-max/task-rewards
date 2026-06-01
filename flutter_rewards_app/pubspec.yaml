@@ -1,5 +1,5 @@
 name: rewards_tasks
-description: A Flutter Rewards & Tasks app with Firebase and Glassmorphism UI.
+description: Rewards & Tasks app with Firebase Auth, Firestore, and Cloud Functions.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -11,9 +11,10 @@ dependencies:
     sdk: flutter
 
   # Firebase
-  firebase_core: ^2.27.0
-  firebase_auth: ^4.19.0
-  cloud_firestore: ^4.17.0
+  firebase_core:      ^2.27.0
+  firebase_auth:      ^4.19.0
+  cloud_firestore:    ^4.17.0
+  cloud_functions:    ^4.7.0   # Callable Cloud Functions client
 
 dev_dependencies:
   flutter_test:
