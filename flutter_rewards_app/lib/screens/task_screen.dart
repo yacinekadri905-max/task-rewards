@@ -13,7 +13,7 @@ class TaskScreen extends StatefulWidget {
 
 class _TaskScreenState extends State<TaskScreen> {
   final _authService = AuthService();
-  final _db = DatabaseService();
+  final _db = DatabaseService.instance;
 
   @override
   Widget build(BuildContext context) {
