@@ -3,7 +3,7 @@ import 'database_service.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final DatabaseService _db = DatabaseService();
+  final DatabaseService _db = DatabaseService.instance;
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
