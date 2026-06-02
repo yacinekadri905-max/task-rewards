@@ -4,6 +4,7 @@ import {
   fetchAllUsers,
   fetchAllWithdrawals,
   updateWithdrawalStatus,
+  adminAddPoints,
   signOut,
   type UserDoc,
   type WithdrawalDoc,
@@ -54,6 +55,12 @@ export default function AdminScreen() {
     } finally {
       setActionId(null);
     }
+  }
+
+  function handlePointsAdded(uid: string, newTotal: number) {
+    setUsers((prev) =>
+      prev.map((u) => (u.uid === uid ? { ...u, points: newTotal } : u)),
+    );
   }
 
   if (loading) return <Splash text="Loading…" />;
@@ -193,7 +200,7 @@ export default function AdminScreen() {
             onAction={handleAction}
           />
         ) : (
-          <UsersList users={users} />
+          <UsersList users={users} onPointsAdded={handlePointsAdded} />
         )}
       </div>
     </div>
@@ -290,7 +297,10 @@ function WithdrawalsList({
 
 // ─── Users list ───────────────────────────────────────────────────────────────
 
-function UsersList({ users }: { users: UserDoc[] }) {
+function UsersList({ users, onPointsAdded }: {
+  users: UserDoc[];
+  onPointsAdded: (uid: string, newTotal: number) => void;
+}) {
   if (users.length === 0) return <Empty text="No users yet." />;
 
   const sorted = [...users].sort((a, b) => b.points - a.points);
@@ -298,38 +308,175 @@ function UsersList({ users }: { users: UserDoc[] }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {sorted.map((u, i) => (
-        <div key={u.uid} style={{
-          ...glassCard({ padding: "16px 20px" }),
-          display: "flex", alignItems: "center", gap: 14,
-        }}>
-          <div style={{
-            width: 32, height: 32, borderRadius: 10, flexShrink: 0,
-            background: i === 0
-              ? `linear-gradient(135deg, ${C.yellow}, #ffd740)`
-              : `linear-gradient(135deg, ${C.purple1}, ${C.purple2})`,
-            display: "grid", placeItems: "center",
-            fontSize: 13, fontWeight: 800,
-            color: i === 0 ? "#000" : "#fff",
-          }}>
-            {i + 1}
-          </div>
-          <div style={{ flex: 1, overflow: "hidden" }}>
-            <p style={{ margin: 0, fontSize: 14, fontWeight: 600,
-                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {u.email}
-            </p>
-            <p style={{ margin: "2px 0 0", fontSize: 11.5, color: C.textMuted }}>
-              UID: {u.uid.slice(0, 12)}…
-            </p>
-          </div>
-          <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <p style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.yellow }}>
-              {u.points.toLocaleString()}
-            </p>
-            <p style={{ margin: "2px 0 0", fontSize: 11, color: C.textMuted }}>pts</p>
-          </div>
-        </div>
+        <UserRow
+          key={u.uid}
+          user={u}
+          rank={i + 1}
+          onPointsAdded={onPointsAdded}
+        />
       ))}
+    </div>
+  );
+}
+
+function UserRow({
+  user, rank, onPointsAdded,
+}: {
+  user: UserDoc;
+  rank: number;
+  onPointsAdded: (uid: string, newTotal: number) => void;
+}) {
+  const [open,    setOpen]    = useState(false);
+  const [amount,  setAmount]  = useState("");
+  const [saving,  setSaving]  = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  async function handleAdd() {
+    const num = parseInt(amount, 10);
+    if (isNaN(num) || num <= 0) return;
+    setSaving(true);
+    setSuccess(false);
+    try {
+      const newTotal = await adminAddPoints(user.uid, num);
+      onPointsAdded(user.uid, newTotal);
+      setAmount("");
+      setSuccess(true);
+      setTimeout(() => { setSuccess(false); setOpen(false); }, 1400);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{ ...glassCard({ padding: "0" }), overflow: "hidden" }}>
+      {/* Main row */}
+      <div style={{
+        padding: "16px 20px",
+        display: "flex", alignItems: "center", gap: 14,
+      }}>
+        {/* Rank badge */}
+        <div style={{
+          width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+          background: rank === 1
+            ? `linear-gradient(135deg, ${C.yellow}, #ffd740)`
+            : `linear-gradient(135deg, ${C.purple1}, ${C.purple2})`,
+          display: "grid", placeItems: "center",
+          fontSize: 13, fontWeight: 800,
+          color: rank === 1 ? "#000" : "#fff",
+        }}>
+          {rank}
+        </div>
+
+        {/* Email + uid */}
+        <div style={{ flex: 1, overflow: "hidden" }}>
+          <p style={{
+            margin: 0, fontSize: 14, fontWeight: 600,
+            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          }}>
+            {user.email}
+          </p>
+          <p style={{ margin: "2px 0 0", fontSize: 11.5, color: C.textMuted }}>
+            UID: {user.uid.slice(0, 12)}…
+          </p>
+        </div>
+
+        {/* Points */}
+        <div style={{ textAlign: "right", flexShrink: 0, marginRight: 8 }}>
+          <p style={{ margin: 0, fontSize: 16, fontWeight: 800, color: C.yellow }}>
+            {user.points.toLocaleString()}
+          </p>
+          <p style={{ margin: "2px 0 0", fontSize: 11, color: C.textMuted }}>pts</p>
+        </div>
+
+        {/* Toggle button */}
+        <button
+          onClick={() => { setOpen((v) => !v); setAmount(""); setSuccess(false); }}
+          title="Add points"
+          style={{
+            flexShrink: 0,
+            width: 34, height: 34, borderRadius: 10,
+            background: open
+              ? `linear-gradient(135deg, ${C.purple1}, ${C.purple2})`
+              : "rgba(108,63,197,0.18)",
+            border: `1px solid ${open ? "transparent" : C.glassBorder}`,
+            color: "#fff", fontSize: 18, fontWeight: 700,
+            cursor: "pointer", display: "grid", placeItems: "center",
+            transition: "all .18s", fontFamily: "inherit",
+            lineHeight: 1,
+          }}
+        >
+          {open ? "×" : "+"}
+        </button>
+      </div>
+
+      {/* Inline add-points panel */}
+      {open && (
+        <div style={{
+          borderTop: `1px solid ${C.glassBorder}`,
+          padding: "14px 20px 16px",
+          background: "rgba(108,63,197,0.08)",
+          display: "flex", flexDirection: "column", gap: 10,
+        }}>
+          <p style={{ fontSize: 12, color: C.purpleLight, fontWeight: 700,
+                      letterSpacing: 0.5, margin: 0 }}>
+            ADD POINTS TO {user.email.split("@")[0].toUpperCase()}
+          </p>
+
+          <div style={{ display: "flex", gap: 10 }}>
+            {/* Quick presets */}
+            {[100, 500, 1000].map((n) => (
+              <button
+                key={n}
+                onClick={() => setAmount(String(n))}
+                style={{
+                  padding: "6px 12px", borderRadius: 9,
+                  background: amount === String(n)
+                    ? `linear-gradient(135deg, ${C.purple1}, ${C.purple2})`
+                    : "rgba(108,63,197,0.15)",
+                  border: `1px solid ${amount === String(n) ? "transparent" : C.glassBorder}`,
+                  color: amount === String(n) ? "#fff" : C.textMuted,
+                  fontSize: 12.5, fontWeight: 700, cursor: "pointer",
+                  fontFamily: "inherit", transition: "all .15s",
+                }}
+              >
+                +{n}
+              </button>
+            ))}
+
+            {/* Custom input */}
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="Custom"
+              min={1}
+              style={{
+                flex: 1, padding: "6px 12px",
+                background: "rgba(255,255,255,0.05)",
+                border: `1px solid ${C.glassBorder}`,
+                borderRadius: 9, color: "#fff", fontSize: 13,
+                outline: "none", fontFamily: "inherit",
+              }}
+              onKeyDown={(e) => e.key === "Enter" && handleAdd()}
+            />
+          </div>
+
+          <button
+            onClick={handleAdd}
+            disabled={saving || !amount || parseInt(amount, 10) <= 0}
+            style={{
+              ...yellowBtn,
+              padding: "10px 0", fontSize: 13.5,
+              opacity: (saving || !amount) ? 0.65 : 1,
+              background: success ? "#4ade80" : C.yellow,
+              color: success ? "#000" : "#000",
+              transition: "background .3s",
+            }}
+          >
+            {success ? "✔ Points Added!" : saving ? "Saving…" : `Add ${amount ? parseInt(amount, 10).toLocaleString() : "—"} pts`}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

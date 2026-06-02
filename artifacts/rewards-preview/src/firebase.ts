@@ -21,6 +21,7 @@ import {
   serverTimestamp,
   runTransaction,
   onSnapshot,
+  increment,
   type Unsubscribe,
 } from "firebase/firestore";
 
@@ -150,6 +151,18 @@ export async function fetchAllWithdrawals(): Promise<WithdrawalDoc[]> {
   const q    = query(collection(db, "withdrawals"), orderBy("createdAt", "desc"));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, ...d.data() } as WithdrawalDoc));
+}
+
+// ─── Admin: add points to a user ─────────────────────────────────────────────
+
+export async function adminAddPoints(
+  uid: string,
+  pts: number,
+): Promise<number> {
+  const ref = doc(db, "users", uid);
+  await updateDoc(ref, { points: increment(pts) });
+  const snap = await getDoc(ref);
+  return (snap.data() as UserDoc).points;
 }
 
 // ─── Admin: update withdrawal status ─────────────────────────────────────────
