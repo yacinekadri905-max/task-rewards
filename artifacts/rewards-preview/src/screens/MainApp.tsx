@@ -6,6 +6,7 @@ import BottomNav, { type Tab } from "../components/BottomNav";
 import HomeScreen     from "../components/HomeScreen";
 import TasksScreen    from "../components/TasksScreen";
 import WithdrawScreen from "../components/WithdrawScreen";
+import InstallBanner  from "../components/InstallBanner";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function MainApp() {
@@ -65,6 +66,7 @@ export default function MainApp() {
       </div>
 
       <BottomNav active={tab} onChange={setTab} />
+      <InstallBanner />
     </div>
   );
 }
