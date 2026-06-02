@@ -5,6 +5,8 @@ import {
   signInWithEmailAndPassword,
   signOut as fbSignOut,
   onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
   type User,
 } from "firebase/auth";
 import {
@@ -74,6 +76,16 @@ export function subscribeUserDoc(
   return onSnapshot(doc(db, "users", uid), (snap) =>
     cb(snap.exists() ? (snap.data() as UserDoc) : null),
   );
+}
+
+// ─── Google sign-in ───────────────────────────────────────────────────────────
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+export async function signInWithGoogle(): Promise<void> {
+  const result = await signInWithPopup(auth, googleProvider);
+  await ensureUserDoc(result.user);
 }
 
 // ─── Auth helpers ─────────────────────────────────────────────────────────────
