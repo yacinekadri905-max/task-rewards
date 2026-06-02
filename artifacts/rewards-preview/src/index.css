@@ -7,19 +7,29 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-input {
+input, button, textarea {
   font-family: inherit;
+}
+
+input {
   color: #fff;
   caret-color: #f5c518;
 }
 
-input::placeholder { color: rgba(255,255,255,0.22); }
-input:focus {
-  outline: none;
-  border-color: rgba(155,93,229,0.6) !important;
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
-button { font-family: inherit; }
+input::placeholder { color: rgba(255,255,255,0.22); }
+
+input:focus {
+  outline: none;
+  border-color: rgba(155,93,229,0.65) !important;
+}
+
+a { text-decoration: none; }
 
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }

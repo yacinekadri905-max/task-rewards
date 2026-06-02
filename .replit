@@ -30,3 +30,14 @@ externalPort = 80
 [[ports]]
 localPort = 23059
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+VITE_FIREBASE_API_KEY = "AIzaSyCpdqEKgaBnxB12u7DtaymMC77PAYClxYA"
+VITE_FIREBASE_AUTH_DOMAIN = "taskrewardsapp-512cb.firebaseapp.com"
+VITE_FIREBASE_PROJECT_ID = "taskrewardsapp-512cb"
+VITE_FIREBASE_STORAGE_BUCKET = "taskrewardsapp-512cb.firebasestorage.app"
+VITE_FIREBASE_MESSAGING_SENDER_ID = "943252624265"
+VITE_FIREBASE_APP_ID = "1:943252624265:web:1865b60cd5b1e2e8480758"
+VITE_ADMIN_EMAIL = "kadriyacine70@gmail.com"
