@@ -154,6 +154,35 @@ export default function WithdrawScreen() {
         {submitting ? "Processing…" : "Redeem Now"}
       </button>
 
+      {/* Bilingual processing notice */}
+      <div style={{
+        marginTop: 20,
+        padding: "14px 18px",
+        borderRadius: 14,
+        background: "rgba(108,63,197,0.10)",
+        border: `1px solid rgba(108,63,197,0.22)`,
+        textAlign: "center",
+      }}>
+        <p style={{
+          margin: "0 0 6px",
+          fontSize: 13.5,
+          color: C.textMuted,
+          lineHeight: 1.6,
+          direction: "rtl",
+          fontFamily: "inherit",
+        }}>
+          ملاحظة: قد تستغرق عملية مراجعة ومعالجة طلب السحب بعض الوقت. شكراً لصبرك.
+        </p>
+        <p style={{
+          margin: 0,
+          fontSize: 12.5,
+          color: C.textDim,
+          lineHeight: 1.6,
+        }}>
+          Note: Withdrawal processing and review may take some time. Thank you for your patience.
+        </p>
+      </div>
+
       {toast && <ToastBanner msg={toast.msg} ok={toast.ok} />}
     </div>
   );
